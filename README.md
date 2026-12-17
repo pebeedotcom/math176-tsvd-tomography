@@ -1,4 +1,4 @@
-#Truncated SVD for Limited-Angle X-Ray Tomography: Conditioning and Discrepancy Stopping
+## Truncated SVD for Limited-Angle X-Ray Tomography: Conditioning and Discrepancy Stopping
 
 Reproducible MATLAB and LaTeX files comparing Truncated Singular Value Decomposition (TSVD), Tikhonov regularization, and the unregularized pseudoinverse on a 32 x 32 Modified Shepp--Logan phantom under inverse-crime and non-inverse-crime forward models.
 
