@@ -1,0 +1,325 @@
+\documentclass[10pt,conference]{IEEEtran}
+\raggedbottom
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+\usepackage{microtype}
+\usepackage{float}
+\usepackage{flafter}
+
+\title{Truncated SVD for Limited-Angle X-Ray Tomography: Conditioning and Discrepancy Stopping}
+\author{\IEEEauthorblockN{Lovely Dyiza Calumba, Phoebe Claire Manluyang, Nhellie Aaliyah Marilla}
+\IEEEauthorblockA{MATH 176: Numerical Analysis I\\ UP Mindanao DMPCS\\
+GitHub Repository: \url{https://github.com/pebeedotcom/math176-tsvd-tomography}}}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Limited-angle X-ray tomography yields severely ill-posed linear systems whose singular values decay rapidly, so noise in the data is strongly amplified in the reconstruction. We study truncated SVD (TSVD) reconstruction of a $32\times32$ Shepp--Logan phantom from parallel-beam data, and examine how the angular range, the number of projections, and the noise level affect the singular spectrum, the optimal truncation level, and the reconstruction error. TSVD is compared with the pseudoinverse and Tikhonov regularization, and the truncation level is chosen either by an oracle or by the discrepancy principle. Narrowing the angular range from $180^\circ$ to $30^\circ$ lowers $\sigma_r/\sigma_1$ from $1.85\times10^{-4}$ to $9.14\times10^{-6}$ and raises the oracle TSVD error from $0.503$ to $0.767$ at $1\%$ noise. At $30^\circ$ the error stays near $0.76$--$0.77$ for $5$ to $40$ projections, so angular range matters more than projection count. TSVD and Tikhonov both greatly outperform the pseudoinverse, with oracle Tikhonov slightly better. The discrepancy principle is reliable at $1\%$ noise but fails at $0.1\%$, where the discretization mismatch ($8.5$--$9.1\%$) exceeds the noise and the rule returns $k=1024$ with errors up to $10.9$. Using the same discretization for data generation and reconstruction (the inverse crime) hides this failure and makes all results look better than they are.
+\end{abstract}
+
+\begin{IEEEkeywords}
+truncated SVD, limited-angle tomography, ill-posed inverse problems,
+discrepancy principle, Tikhonov regularization, inverse crime
+\end{IEEEkeywords}
+
+\section{Introduction}
+
+X-ray computed tomography (CT) reconstructs the interior of an object from
+measurements of X-ray attenuation along many lines through it. Fewer
+projections lower the radiation dose \cite{brenner2007} and shorten the scan,
+and in some settings, such as C-arm imaging, dental tomography, and
+tomosynthesis, the object cannot be viewed from all directions. The data then
+cover only a limited number of angles or a limited angular range.
+
+Recovering the image from such data is an ill-posed inverse problem
+\cite{natterer2001,mueller2012}. The discretized operator has singular values
+that decay toward zero, so small errors in the data become large errors in the
+image. Limited-angle data are worse than sparse-angle data, because entire
+directions of edges cannot be resolved \cite{davison1983,louis1986,quinto1993}.
+Truncated SVD (TSVD) regularizes by discarding the singular components beyond
+an index $k$, which balances truncation error against noise amplification
+\cite{hansen2010}. A standard automatic choice of $k$ is Morozov's discrepancy
+principle \cite{morozov1966}, which is justified when the noise level is known
+and the forward model is exact.
+
+This paper asks how the angular range and the number of projections affect the singular values, the optimal truncation level, and the reconstruction error of TSVD, and whether the discrepancy principle can still select $k$ when the data are generated on a different discretization than the one used for reconstruction (avoiding the inverse crime \cite{kaipio2007}). Our contributions are:
+\begin{itemize}
+  \item a systematic study of conditioning and reconstruction error over
+  angular ranges $30^\circ$--$180^\circ$ and $5$--$45$ projections, with TSVD, pseudoinverse, and Tikhonov compared on the $32\times32$ Shepp--Logan phantom;
+  \item evidence that angular range dominates projection count in limited-angle ill-conditioning;
+  \item an analysis of when the discrepancy principle fails, namely when the model mismatch exceeds the noise, together with a demonstration of how the inverse crime conceals this failure.
+\end{itemize}
+
+
+\section{Models and Methods}
+\label{sec:structure-paper}
+
+This section presents the methodology used to generate the tomography data and reconstruct the corresponding images. It describes the TSVD reconstruction method, the baseline methods used for comparison, and the procedure for selecting the regularization parameter.
+
+\subsection{Forward model and data}
+The test image is the $32\times32$ modified Shepp--Logan phantom \cite{shepp1974},\cite{toft1996}, stacked into $x\in\mathbb{R}^{1024}$, as this size keeps the full SVD inexpensive. Parallel-beam data \cite{natterer2001} are modelled by
+\[
+b = b_{0}+e,
+\]
+with system matrix $A\in\mathbb{R}^{m\times1024}$ assembled column by column using MATLAB's \texttt{radon}. For $p$ projections over an angular range $\Theta$, the angles are
+\[
+\theta_j = -90^\circ + \frac{(j-1)\Theta}{p},
+\qquad j = 1,\ldots,p,
+\qquad 
+m = 49p.
+\]
+A limited range makes the problem severely ill-posed \cite{davison1983}.
+\newline
+\indent The \emph{inverse-crime} data are $b_0=Ax$. To avoid this crime \cite{kaipio2007}, the \emph{no-crime} data are computed by rotating the phantom by $\alpha = \frac{10 e \sqrt{3}}{\pi}$ degrees (where $e$ is Euler's number; \texttt{imrotate}, \texttt{'nearest'}, \texttt{'crop'}) and applying \texttt{radon} at $\theta_j+\alpha$ \cite{mueller2012}. The resulting model mismatch
+\[
+\|b_0-Ax\|_2/\|b_0\|_2
+\]
+is $8.54\%\text{--}9.09\%$ across $p=45$ ($8.54\%$ at $30^\circ$, $8.59\%$ at $90^\circ$, and $9.09\%$ at $180^\circ$). Gaussian noise $e$ is
+scaled so that
+\[
+\|e\|_2=\delta\|b_0\|_2.
+\]
+\subsection{Reconstruction Methods}
+Let $A=U\Sigma V^{\top}$ be the SVD and $r$ the numerical rank (MATLAB's
+\texttt{rank} tolerance). The TSVD solution \cite{hansen2010} is
+\[
+x_k=\sum_{i=1}^{k}\frac{u_i^{\top}b}{\sigma_i}\,v_i,\qquad 1\le k\le r.
+\]
+It is compared with the truncated pseudoinverse solution $x_r$ and with Tikhonov regularization \cite{tikhonov1963}
+\[
+ x_\lambda=\sum_{i=1}^{r}\frac{\sigma_i^2}{\sigma_i^2+\lambda^2}\,
+  \frac{u_i^{\top}b}{\sigma_i}\,v_i.
+\]
+Accuracy is measured by
+\[
+\mathrm{err}(z)=\|z-x\|_2/\|x\|_2.
+\]
+The \emph{oracle}
+parameters $k_{\mathrm{opt}}$ and $\lambda_{\mathrm{opt}}$ minimize this error, the latter over 121 log-spaced values in $[10^{-6}\sigma_1,\sigma_1]$. They require the true image and serve only as best-case benchmarks.
+\subsection{Discrepancy Principle}
+For a practical choice, $\|e\|_2$ is assumed known and
+$\nu_{\mathrm{dp}}\in\{1,2\}$ is a safety
+factor \cite{hansen2010},\cite{morozov1966}. We take
+\[
+k_{\mathrm{DP}}=\max\bigl\{k\le r:
+  \|Ax_k-b\|_2\ge\nu_{\mathrm{dp}}\|e\|_2\bigr\},
+\]
+or $k_{\mathrm{DP}}=1$ if the set is empty. No truncation occurs
+($k_{\mathrm{DP}}=r$) if the residual never drops below the threshold. Similarly, $\lambda_{\mathrm{DP}}$ solves
+\[
+\|Ax_\lambda-b\|_2=\nu_{\mathrm{dp}}\|e\|_2,
+\]
+solved via \texttt{fzero} on $[10^{-8}\sigma_1,10^{2}\sigma_1]$, taking the nearer endpoint if there is no root). The threshold ignores model mismatch.
+\subsection{Experimental Set-up}
+The main tests fix $p=45$ and vary $\Theta\in\{180^\circ,30^\circ\}$ and $\delta\in\{0.1\%,1\%,5\%\}$, with and without \emph{inverse-crime}. A heat map uses $p\in\{5,10,20,40\}$, $\Theta\in\{30^\circ,60^\circ,90^\circ,180^\circ\}$, $\delta=1\%$, $\nu_{\mathrm{dp}}=2$, and \emph{no-crime} data. Tabulated values are means over 10 noise realizations (\texttt{rng(2026+t)}, $t=1,\dots,10$); reconstructions use \texttt{rng(2026)}, $\delta=1\%$, $\nu_{\mathrm{dp}}=2$, and \emph{no-crime} data. The script \texttt{run\_tsvd\_tomography.m} (Image Processing Toolbox) produces all results and is available at \url{https://github.com/pebeedotcom/math176-tsvd-tomography}.
+
+\section{Results and Discussions}
+\subsection{Singular Values and Angular Sampling}
+Figure~\ref{fig:sv} displays normalized singular values $\sigma_i/\sigma_1$. At $45$ angles, all three ranges have full numerical rank $r = 1024$, but shrinking $\Theta$ from $180^\circ$ to $90^\circ$ and $30^\circ$ accelerates decay and lowers $\sigma_r/\sigma_1$ from $1.85\times 10^{-4}$ to $2.61\times 10^{-5}$ and $9.14\times 10^{-6}$. Conversely, dropping to $10$ angles at $180^\circ$ produces rank deficiency ($r = 391$ of $1024$, $\sigma_r/\sigma_1 = 1.51\times 10^{-5}$) with a sharp drop-off.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\columnwidth]{fig1_singular_values.png}
+\caption{Normalized singular values $\sigma_i/\sigma_1$ of the discrete Radon matrix $A$ ($N=32$). Narrowing $\Theta$ steepens decay at full rank $r=1024$ ($45$ angles), whereas $10$ angles at $180^\circ$ truncates rank to $r=391$.}
+\label{fig:sv}
+\end{figure}
+
+\subsection{TSVD vs.\ Baselines and Angle-Range Heatmap}
+Table~\ref{tab:t1} reports deterministic $10$-trial sample means (generated with fixed seeds \texttt{rng(2026 + t)}; because sample means vary modestly across noise draws, they should be read alongside the severe pseudoinverse blow-up). Across every tested configuration, TSVD at $k_{\mathrm{opt}}$ and Tikhonov regularization drastically outperform the unregularized pseudoinverse, whose relative error reaches $3.109\text{--}139.6$ without inverse crime. Oracle Tikhonov consistently achieves slightly lower error than oracle TSVD by $0.005\text{--}0.049$ because continuous filter factors damp small singular components smoothly rather than cutting them off abruptly~\cite{hansen2010}. Under non-inverse-crime data, discretization mismatch ($8.54\text{--}9.09\%$) imposes an accuracy floor: at $180^\circ$ and $0.1\%$ noise, $\mathrm{err}(k_{\mathrm{opt}})$ is $0.501$ ($k_{\mathrm{opt}}=748$) versus $0.087$ ($k_{\mathrm{opt}}=999$) under inverse crime.
+
+\begin{table}[H]
+\centering
+\caption{Mean relative error (fraction) at $k_{\mathrm{opt}}$ vs.\ pseudoinverse and oracle Tikhonov ($45$ angles, $10$ trials).}
+\label{tab:t1}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}rccrrrr@{}}
+\toprule
+Range & Noise & Crime & $k_{\mathrm{opt}}$ & err($k_{\mathrm{opt}}$) & err(pinv) & err(Tik, $\lambda_{\mathrm{opt}}$) \\
+\midrule
+180$^\circ$ & 0.1\% & No  & 748 & 0.501 & 3.109 & 0.468 \\
+180$^\circ$ & 0.1\% & Yes & 999 & 0.087 & 0.172 & 0.082 \\
+180$^\circ$ & 1.0\% & No  & 747 & 0.503 & 3.568 & 0.470 \\
+180$^\circ$ & 5.0\% & No  & 644 & 0.526 & 9.393 & 0.488 \\
+ 90$^\circ$ & 1.0\% & No  & 518 & 0.648 & 10.25 & 0.638 \\
+ 30$^\circ$ & 1.0\% & No  & 292 & 0.767 & 30.21 & 0.764 \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+Figure~\ref{fig:heat} maps $\mathrm{err}(k_{\mathrm{opt}})$, $k_{\mathrm{opt}}$, and $\mathrm{err}(k_{\mathrm{DP}})$ at $\nu_{\mathrm{dp}}=2$ across $n_{\mathrm{ang}} \in \{5, 10, 20, 40\}$ and $\Theta \in \{30^\circ, 60^\circ, 90^\circ, 180^\circ\}$ ($\delta=1.0\%$, no inverse crime). Expanding angular coverage increases $k_{\mathrm{opt}}$ from $167.1$ ($5$ angles, $30^\circ$) to $755.0$ ($40$ angles, $180^\circ$) and lowers $\mathrm{err}(k_{\mathrm{opt}})$ from $0.7643$ to $0.4953$. Crucially, along the $30^\circ$ column, increasing projections from $5$ to $40$ leaves $\mathrm{err}(k_{\mathrm{opt}})$ stuck around $0.7643\text{--}0.7730$, confirming that missing angular range---rather than projection count alone---dominates limited-angle ill-conditioning~\cite{mueller2012}.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\columnwidth]{fig2_heatmap.png}
+\caption{Mean $\mathrm{err}(k_{\mathrm{opt}})$, $k_{\mathrm{opt}}$, and $\mathrm{err}(k_{\mathrm{DP}})$ at $\nu_{\mathrm{dp}}=2$ over $10$ trials (no inverse crime, $\delta=1.0\%$).}
+\label{fig:heat}
+\end{figure}
+
+\subsection{Discrepancy Principle and Reconstructions}
+Table~\ref{tab:t2} shows that at $\delta=1.0\%$ and $5.0\%$ without inverse crime, $k_{\mathrm{DP}}$ prevents full-rank blow-up ($\mathrm{full}(\%)=0$), though $\nu_{\mathrm{dp}}=2.0$ at $5.0\%$ noise over-truncates ($k_{\mathrm{DP}}=249$ vs.\ $k_{\mathrm{opt}}=644$ at $180^\circ$, raising error to $0.627$). By contrast, at $\delta=0.1\%$ without inverse crime, $\mathrm{full}(\%)=100$ at $180^\circ$ and $90^\circ$ (both $\nu_{\mathrm{dp}}$) and at $30^\circ$ ($\nu_{\mathrm{dp}}=1.0$): the residual never drops below $\nu_{\mathrm{dp}}\|e\|_2$ even at $k=1024$, so $k_{\mathrm{DP}}=1024$ and relative error jumps to $3.109$, $5.825$, and $10.854$. In Appendix Table~\ref{tab:t3}, $\mathrm{resFull}=0.0045$ at $180^\circ$ ($0.1\%$, no crime) exceeds $\nu_{\mathrm{dp}}\delta \in \{0.0010, 0.0020\}$ because Morozov's rule benchmarks against additive noise $\|e\|_2$ alone while ignoring the $\sim 8.5\text{--}9.1\%$ forward-model discretization mismatch~\cite{hansen2010,engl1996}.
+
+\begin{table}[H]
+\centering
+\caption{Discrepancy-principle results ($45$ angles, no inverse crime, $10$ trials). $\mathrm{full}(\%)$ is the share of trials where $\|Ax_k-b\|_2$ never fell below $\nu_{\mathrm{dp}}\|e\|_2$, setting $k_{\mathrm{DP}}=r=1024$.}
+\label{tab:t2}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}rcrrrrr@{}}
+\toprule
+Range & Noise & $\nu_{\mathrm{dp}}$ & $k_{\mathrm{DP}}$ & err($k_{\mathrm{DP}}$) & full(\%) & err(Tik, $\lambda_{\mathrm{DP}}$) \\
+\midrule
+180$^\circ$ & 0.1\% & 1.0 & 1024 & 3.109 & 100 & 3.109 \\
+180$^\circ$ & 0.1\% & 2.0 & 1024 & 3.109 & 100 & 3.109 \\
+180$^\circ$ & 1.0\% & 2.0 &  744 & 0.505 &   0 & 0.472 \\
+180$^\circ$ & 5.0\% & 2.0 &  249 & 0.627 &   0 & 0.550 \\
+ 90$^\circ$ & 0.1\% & 2.0 & 1024 & 5.825 & 100 & 5.825 \\
+ 90$^\circ$ & 1.0\% & 2.0 &  426 & 0.663 &   0 & 0.639 \\
+ 30$^\circ$ & 0.1\% & 1.0 & 1024 & 10.854& 100 & 10.854\\
+ 30$^\circ$ & 0.1\% & 2.0 &  746 & 1.243 &   0 & 1.006 \\
+ 30$^\circ$ & 1.0\% & 2.0 &  191 & 0.808 &   0 & 0.794 \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+Figure~\ref{fig:recon} shows single-trial reconstructions at $\delta=1.0\%$ (no crime, seed $2026$). While $180^\circ$ preserves the phantom's main structural features, $90^\circ$ and $30^\circ$ suffer pronounced directional streaking from the missing angular wedge.
+
+\begin{figure}[H]
+\centering
+\begin{minipage}{\columnwidth}
+\centering
+\includegraphics[width=\linewidth, trim={90 25 90 25}, clip]{fig3_reconstructions.png}
+\caption{Single-trial reconstructions at $1.0\%$ noise without inverse crime ($45$ angles, seed $2026$). Column 4 displays Tikhonov at the error-minimizing (oracle) $\lambda_{\mathrm{opt}}$ over the $121$-point log grid; discrepancy-selected Tikhonov errors are reported in Table~\ref{tab:t2}.}
+\label{fig:recon}
+\end{minipage}
+\end{figure}
+
+\section{Conclusion and Summary}
+
+
+We studied TSVD reconstruction for limited-angle parallel-beam tomography on a $32\times32$ Shepp--Logan phantom, varying the angular range, the number of projections, and the noise level. Three main findings emerge.
+
+First, the angular range controls conditioning and accuracy more than the number of projections. At $45$ angles, narrowing the range from $180^\circ$ to $30^\circ$ lowers $\sigma_r/\sigma_1$ from $1.85\times10^{-4}$ to $9.14\times10^{-6}$ and raises the oracle TSVD error from $0.503$ to $0.767$ at $1\%$ noise. At $30^\circ$ the error stays at about $0.76$--$0.77$ for $5$ to $40$ projections, whereas at $180^\circ$ more projections reduce the error from $0.68$ to $0.50$.
+Missing angular coverage cannot be compensated by denser sampling inside the measured range. The optimal $k$ also falls with narrower range, fewer angles, and higher noise.
+
+Second, regularization is essential. The pseudoinverse error reaches
+$3.1$--$30.2$ in the main experiments, while oracle TSVD and oracle Tikhonov stay below $0.77$. Tikhonov is slightly better than TSVD in every configuration, as its smooth filter factors avoid an abrupt cutoff.
+
+Third, the discrepancy principle is reliable only when the noise dominates the model mismatch. Without inverse crime, the mismatch ($8.5$--$9.1\%$ of $\|b_0\|_2$) sets a residual floor above $\nu_{\mathrm{dp}}\|e\|_2$ at $0.1\%$ noise, so no $k$ meets the threshold, the rule returns $k=1024$, and the error rises to $3.1$--$10.9$. At $1\%$ noise the rule is close to the oracle (e.g., $0.505$ vs.\ $0.503$ at $180^\circ$), but at $5\%$ noise with $\nu_{\mathrm{dp}}=2$ it over-truncates ($k_{\mathrm{DP}}=249$ vs.\ $k_{\mathrm{opt}}=644$). Inverse-crime data remove the mismatch and make the reconstruction look far better ($0.087$ vs.\ $0.501$ at $180^\circ$, $0.1\%$ noise), so results from such data overstate achievable performance.
+
+Our study is limited to one phantom, a small grid, and white Gaussian noise, and the oracle errors are lower bounds on what practical rules achieve. Future work should test other images and larger grids, use a stopping rule that accounts for model error (for example, adding an estimate of the mismatch to $\|e\|_2$), and validate on real limited-angle data.
+
+\newpage
+\begin{thebibliography}{13}
+
+\bibitem{brenner2007}
+D. J. Brenner and E. J. Hall.
+Computed tomography---an increasing source of radiation exposure.
+\textit{N. Engl. J. Med.}, 357:2277--2284, 2007.
+
+\bibitem{natterer2001}
+Frank Natterer.
+\textit{The Mathematics of Computerized Tomography}.
+SIAM, 2001.
+
+\bibitem{mueller2012}
+Jennifer L. Mueller and Samuli Siltanen.
+\textit{Linear and Nonlinear Inverse Problems with Practical Applications}.
+SIAM, 2012.
+
+\bibitem{davison1983}
+Mark E. Davison.
+The ill-conditioned nature of the limited angle tomography problem.
+\textit{SIAM Journal on Applied Mathematics}, 43(2):428--448, 1983.
+
+\bibitem{louis1986}
+A. K. Louis.
+Incomplete data problems in x-ray computerized tomography.
+\textit{Numer. Math.}, 48:251--262, 1986.
+
+\bibitem{quinto1993}
+E. T. Quinto.
+Singularities of the X-ray transform and limited data tomography in
+$\mathbb{R}^2$ and $\mathbb{R}^3$.
+\textit{SIAM J. Math. Anal.}, 24:1215--1225, 1993.
+
+\bibitem{hansen2010}
+Per Christian Hansen.
+\textit{Discrete Inverse Problems: Insight and Algorithms}.
+SIAM, 2010.
+
+\bibitem{morozov1966}
+V. A. Morozov.
+On the solution of functional equations by the method of regularization.
+\textit{Soviet Mathematics Doklady}, 7:414--417, 1966.
+
+\bibitem{kaipio2007}
+Jari Kaipio and Erkki Somersalo.
+Statistical inverse problems: Discretization, model reduction and inverse crimes.
+\textit{Journal of Computational and Applied Mathematics}, 198(2):493--504, 2007.
+
+\bibitem{shepp1974}
+L. A. Shepp and B. F. Logan.
+The Fourier reconstruction of a head section.
+\textit{IEEE Transactions on Nuclear Science}, 21(3):21--43, 1974.
+
+\bibitem{toft1996}
+Peter Toft.
+\textit{The Radon Transform: Theory and Implementation}.
+PhD thesis, Technical University of Denmark, 1996.
+
+\bibitem{tikhonov1963}
+A. N. Tikhonov.
+Solution of incorrectly formulated problems and the regularization method.
+\textit{Soviet Mathematics Doklady}, 4:1035--1038, 1963.
+
+\bibitem{engl1996}
+Heinz W. Engl, Martin Hanke, and Andreas Neubauer.
+\textit{Regularization of Inverse Problems}.
+Kluwer Academic Publishers, 1996.
+
+\end{thebibliography}
+
+\onecolumn
+\appendices
+\section{Full-Rank Residual Diagnostics}
+
+Table~\ref{tab:t3} reports the mean relative residual at full rank ($\mathrm{resFull} = \|Ax_r - b\|_2 / \|b\|_2$) alongside the discrepancy thresholds $\nu_{\mathrm{dp}}\delta$ across $45$ projections and $10$ noise realizations.
+
+\begin{table}[H]
+\centering
+\caption{Relative residual at full rank vs.\ discrepancy thresholds $\nu_{\mathrm{dp}}\delta$ ($45$ angles, $10$ trials).}
+\label{tab:t3}
+\setlength{\tabcolsep}{14pt}
+\begin{tabular}{@{}rccrrr@{}}
+\toprule
+$\Theta$ & Noise & Crime & $\mathrm{resFull}$ & $\nu=1$ & $\nu=2$ \\
+\midrule
+180$^\circ$ & 0.1\% & No  & 0.0045 & 0.0010 & 0.0020 \\
+180$^\circ$ & 0.1\% & Yes & 0.0007 & 0.0010 & 0.0020 \\
+180$^\circ$ & 1.0\% & No  & 0.0086 & 0.0100 & 0.0200 \\
+180$^\circ$ & 1.0\% & Yes & 0.0073 & 0.0100 & 0.0200 \\
+180$^\circ$ & 5.0\% & No  & 0.0369 & 0.0500 & 0.1000 \\
+180$^\circ$ & 5.0\% & Yes & 0.0366 & 0.0500 & 0.1000 \\
+ 90$^\circ$ & 0.1\% & No  & 0.0020 & 0.0010 & 0.0020 \\
+ 90$^\circ$ & 0.1\% & Yes & 0.0007 & 0.0010 & 0.0020 \\
+ 90$^\circ$ & 1.0\% & No  & 0.0076 & 0.0100 & 0.0200 \\
+ 90$^\circ$ & 1.0\% & Yes & 0.0073 & 0.0100 & 0.0200 \\
+ 90$^\circ$ & 5.0\% & No  & 0.0367 & 0.0500 & 0.1000 \\
+ 90$^\circ$ & 5.0\% & Yes & 0.0366 & 0.0500 & 0.1000 \\
+ 30$^\circ$ & 0.1\% & No  & 0.0013 & 0.0010 & 0.0020 \\
+ 30$^\circ$ & 0.1\% & Yes & 0.0007 & 0.0010 & 0.0020 \\
+ 30$^\circ$ & 1.0\% & No  & 0.0074 & 0.0100 & 0.0200 \\
+ 30$^\circ$ & 1.0\% & Yes & 0.0074 & 0.0100 & 0.0200 \\
+ 30$^\circ$ & 5.0\% & No  & 0.0368 & 0.0500 & 0.1000 \\
+ 30$^\circ$ & 5.0\% & Yes & 0.0367 & 0.0500 & 0.1000 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\end{document}
+
