@@ -11,7 +11,8 @@ Reproducible MATLAB and LaTeX files comparing Truncated Singular Value Decomposi
 - `run_tsvd_tomography.m`: MATLAB script generating singular value decay plots, angle--range heatmaps, single-trial reconstructions (`seed = 2026`), 10-trial summary statistics (`rng(2026 + t)`), and discrepancy-principle diagnostics.
 - `results_tomo.txt`: Numerical summary output and threshold diagnostics.
 - `fig1_singular_values.png`, `fig2_heatmap.png`, `fig3_reconstructions.png`: Figures included in the report.
-- `tsvd.tex`: IEEE-style LaTeX report.
+- `tsvd.tex`: IEEE-style LaTeX report source.
+- `tsvd.pdf`: Compiled PDF report.
 
 ## Reproduction
 1. Open MATLAB with the Image Processing Toolbox installed (radon, imrotate, phantom).
